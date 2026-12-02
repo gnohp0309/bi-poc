@@ -72,6 +72,7 @@ export function AnalysisResultView({ result: r, hideSummary = false, interactive
   result: AnalysisResult; hideSummary?: boolean; interactive?: boolean
 }) {
   const assumptionsUncertain = r.assumptions.some(a => a.status === 'failed' || a.status === 'not_checked')
+  const warnings = r.warnings.length > 0 && <div className="chat-result-warning" role="status"><h4>Cảnh báo</h4><ul>{r.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></div>
   return <section className="chat-analysis-result" aria-label={r.kind === 'statistical_test' ? 'Kết quả kiểm định thống kê' : 'Kết quả phân tích dữ liệu'}>
     <div className="chat-result-heading"><h3>{r.title}</h3><span className={`chat-result-badge ${r.status}`}>{stateLabels[r.status]}</span></div>
     {r.summary && !hideSummary && <div>{r.summary.split('\n').map((line, i) => <p key={i}>{line}</p>)}</div>}
@@ -97,11 +98,12 @@ export function AnalysisResultView({ result: r, hideSummary = false, interactive
       <div className="chat-result-section"><h4>Giả định của phương pháp</h4>{r.assumptions.length ? <ul className="chat-assumptions">{r.assumptions.map((a, i) => <li key={i}><div><strong>{a.name}</strong><span className={`chat-result-badge ${a.status}`}>{assumptionLabels[a.status]}</span></div>{a.detail && <p>{a.detail}</p>}</li>)}</ul> : <p className="muted">Engine chưa cung cấp đánh giá giả định; không mặc định coi các giả định đã đạt.</p>}</div>
       {assumptionsUncertain && <p className="chat-result-warning">Có giả định chưa được xác nhận hoặc không đạt. Cần xem cảnh báo và phương pháp xử lý của engine trước khi sử dụng kết luận.</p>}
     </>}
-    {r.warnings.length > 0 && <div className="chat-result-warning" role="status"><h4>Cảnh báo</h4><ul>{r.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></div>}
+    {r.kind === 'statistical_test' && warnings}
     {interactive ? <InteractiveAnalysisData charts={r.charts} table={r.data} /> : <>
       {r.data && <ResultTableView key={JSON.stringify(r.data.columns)} table={r.data} />}
       {r.charts.length > 0 && <div className="chat-result-section"><h4>Biểu đồ từ kết quả</h4><p className="muted">Biểu đồ dùng số liệu trả về. Nếu bảng bị giới hạn, biểu đồ cũng chỉ phản ánh phần kết quả đó.</p><div className="chat-result-charts">{r.charts.map((chart, i) => <ChartBoundary key={i}><article><h4>{chart.name || chart.chartType}</h4><ChartCanvas data={chart} /></article></ChartBoundary>)}</div></div>}
     </>}
+    {r.kind !== 'statistical_test' && warnings}
     {r.kind === 'statistical_test' && <div className="chat-result-section"><h4>{r.status === 'success' ? 'Kết luận của engine' : 'Thông tin từ engine'}</h4><p>{r.conclusion || (r.status === 'success' ? 'Engine chưa cung cấp kết luận. Giao diện không tự kết luận từ p-value.' : r.reason || 'Chưa có kết luận.')}</p></div>}
     <div className="chat-result-provenance"><span>Nguồn: {r.provenance?.engine || 'Engine chưa được ghi nhận'}{r.provenance?.version ? ` · ${r.provenance.version}` : ''}</span>
       <span>{r.provenance?.sampled === true ? `Có lấy mẫu · cỡ mẫu: ${fmt(r.provenance.sampleSize)}` : r.provenance?.sampled === false ? 'Không lấy mẫu trong bước tính này' : 'Chưa có thông tin lấy mẫu'}</span>

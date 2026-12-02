@@ -100,7 +100,7 @@ export default function App() {
   return <div className="app-shell">
     <a className="workspace-skip" href="#workspace-content">Đến nội dung</a>
     <aside className="sidebar workspace-rail">
-      <Button variant="plain" className="brand workspace-brand" onClick={() => go('overview')}>
+      <Button variant="plain" className="brand workspace-brand" title="Pythera Data Studio · Tổng quan" onClick={() => go('overview')}>
         <span className="brand-mark" aria-hidden="true">P</span>
         <span><strong>Pythera</strong><small>Data Studio</small></span>
       </Button>
@@ -111,7 +111,7 @@ export default function App() {
           {group.pages.map(item => {
             const { label, icon: Icon } = nav[item]
             return <Button variant="plain" key={item} className={page === item ? 'nav-item active' : 'nav-item'}
-              aria-current={page === item ? 'page' : undefined} onClick={() => go(item)}>
+              aria-current={page === item ? 'page' : undefined} title={page === 'chat' ? label : undefined} onClick={() => go(item)}>
               <Icon size={17} strokeWidth={1.7} aria-hidden="true" /><span>{label}</span>
             </Button>
           })}
