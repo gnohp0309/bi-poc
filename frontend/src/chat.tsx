@@ -1,6 +1,6 @@
 import { Button, NativeSelect, Textarea } from './components/ui/primitives'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, ArrowUpRight, ChartColumn, Database, LayoutDashboard, MessageSquare, PanelRight, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowUp, ArrowUpRight, ChartColumn, Database, LayoutDashboard, MessageSquare, PanelLeft, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import { api } from './api'
 import type { Chart, Dashboard, Dataset, Conversation, ConversationDetail, ChatResponse } from './api'
 import { Empty, SectionTitle } from './ui'
@@ -27,7 +27,7 @@ export function ChatPage({ datasets, charts, dashboards, canEdit, done, initialD
   const [message, setMessage] = useState(initialDraft)
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
-  const [sidebarHidden, setSidebarHidden] = useState(false)
+  const [sidebarHidden, setSidebarHidden] = useState(() => window.matchMedia('(max-width: 760px)').matches)
   const [dashboardId, setDashboardId] = useState<string | null>(initialDashboardId || null)
   const [reportDatasetId, setReportDatasetId] = useState<string | null>(null)
   const [dashboardVersions, setDashboardVersions] = useState<Record<string, number>>({})
@@ -176,10 +176,36 @@ export function ChatPage({ datasets, charts, dashboards, canEdit, done, initialD
 
   const selectedDataset = datasets.find(d => d.id === datasetId)
   const showSidebar = !sidebarHidden && !dashboardId
+  const showWelcome = !busy && !selectedConv?.messages.length
   const layoutClass = dashboardId ? ' with-dashboard' : sidebarHidden ? ' without-sidebar' : ''
 
   return (
     <div className={'two-column wide-left chat-layout analysis-workspace' + layoutClass}>
+      {showSidebar && (
+        <aside className="chat-conversations-sidebar" id="chat-history" aria-label="Lịch sử hội thoại">
+          <div className="panel-head">
+            <SectionTitle label="Lịch sử hội thoại" />
+            <Button variant="plain" className="analysis-icon-button" onClick={loadConversations} aria-label="Tải lại lịch sử" title="Tải lại lịch sử">
+              <RefreshCw size={15} aria-hidden="true" />
+            </Button>
+          </div>
+          <div className="chat-conversations-list">
+            {conversations.length ? conversations.map(conv => (
+              <Button variant="plain" key={conv.id} disabled={busy}
+                aria-current={selectedConv?.id === conv.id ? 'true' : undefined}
+                className={`list-row clickable full-row ${selectedConv?.id === conv.id ? 'active' : ''}`}
+                onClick={() => openConversation(conv.id)}
+              >
+                <MessageSquare size={16} strokeWidth={1.7} aria-hidden="true" />
+                <span>
+                  <strong title={conv.title}>{conv.title}</strong>
+                  <small>{conv.dataset_name} · {conv.message_count} tin nhắn</small>
+                </span>
+              </Button>
+            )) : <Empty title="Chưa có cuộc hội thoại" text="Tạo cuộc hội thoại đầu tiên để bắt đầu." />}
+          </div>
+        </aside>
+      )}
       <section className="chat-main" aria-labelledby="chat-page-title">
         <header className="analysis-toolbar">
           <h2 id="chat-page-title"><Sparkles size={18} aria-hidden="true" />{dashboardId ? 'Chat AI · Dashboard' : 'Hội thoại'}</h2>
@@ -189,7 +215,7 @@ export function ChatPage({ datasets, charts, dashboards, canEdit, done, initialD
             </Button>}
             {!dashboardId && <Button variant="plain" className="analysis-icon-button" aria-label={sidebarHidden ? 'Hiện lịch sử hội thoại' : 'Ẩn lịch sử hội thoại'}
               title={sidebarHidden ? 'Hiện lịch sử hội thoại' : 'Ẩn lịch sử hội thoại'} aria-expanded={!sidebarHidden} aria-controls={showSidebar ? 'chat-history' : undefined}
-              onClick={() => setSidebarHidden(!sidebarHidden)}><PanelRight size={18} aria-hidden="true" /></Button>}
+              onClick={() => setSidebarHidden(value => !value)}><PanelLeft size={18} aria-hidden="true" /></Button>}
           </div>
         </header>
         <div className="analysis-sources">
@@ -203,63 +229,58 @@ export function ChatPage({ datasets, charts, dashboards, canEdit, done, initialD
             <Database size={15} aria-hidden="true" /> Khám phá dataset
           </Button>
           {dashboards.length > 0 && <label className="chat-dashboard-picker analysis-picker">Dashboard đã lưu
-          <NativeSelect value={dashboardId && dashboards.some(dashboard => dashboard.id === dashboardId) ? dashboardId : ''}
-            onChange={event => {
-              if (event.target.value) openDashboard(event.target.value, event.currentTarget)
-              else closeDashboard()
-            }}>
-            <option value="">Chọn dashboard đã lưu</option>
-            {dashboards.map(dashboard => <option key={dashboard.id} value={dashboard.id}>{dashboard.name}</option>)}
-          </NativeSelect>
+            <NativeSelect value={dashboardId && dashboards.some(dashboard => dashboard.id === dashboardId) ? dashboardId : ''}
+              onChange={event => {
+                if (event.target.value) openDashboard(event.target.value, event.currentTarget)
+                else closeDashboard()
+              }}>
+              <option value="">Chọn dashboard đã lưu</option>
+              {dashboards.map(dashboard => <option key={dashboard.id} value={dashboard.id}>{dashboard.name}</option>)}
+            </NativeSelect>
           </label>}
         </div>
 
         {selectedConv && <div className="chat-header">
-              <div>
-                <strong>{selectedConv.title || 'Cuộc hội thoại'}</strong>
-                <small>Dataset: {selectedDataset?.name || 'N/A'}</small>
-              </div>
-              {canEdit && <Button variant="plain"
-                className="analysis-icon-button danger"
-                disabled={busy || !canEdit}
-                onClick={() => deleteConversation(selectedConv.id)}
-                title="Xóa cuộc hội thoại" aria-label="Xóa cuộc hội thoại"
-              >
-                <Trash2 size={16} aria-hidden="true" />
-              </Button>}
-            </div>}
+          <div>
+            <strong>{selectedConv.title || 'Cuộc hội thoại'}</strong>
+            <small>Dataset: {selectedDataset?.name || 'N/A'}</small>
+          </div>
+          {canEdit && <Button variant="plain"
+            className="analysis-icon-button danger"
+            disabled={busy}
+            onClick={() => deleteConversation(selectedConv.id)}
+            title="Xóa cuộc hội thoại" aria-label="Xóa cuộc hội thoại"
+          >
+            <Trash2 size={16} aria-hidden="true" />
+          </Button>}
+        </div>}
 
-            <div className={`chat-messages${!selectedConv?.messages.length ? ' is-empty' : ''}`} ref={messagesList} aria-label="Tin nhắn">
-              {!selectedConv?.messages.length ? (
-                <div className="chat-welcome">
-                  <span className="analysis-welcome-mark" aria-hidden="true"><Sparkles size={27} strokeWidth={1.7} /></span>
-                  <h2>{canEdit ? 'Bạn muốn phân tích gì?' : 'Xem dữ liệu trong Chat'}</h2>
-                  <p>{canEdit
-                    ? datasetId ? 'Hỏi về dataset đang chọn hoặc bắt đầu với một gợi ý.' : 'Thêm một dataset để bắt đầu phân tích.'
-                    : 'Chọn một dashboard đã lưu hoặc mở báo cáo khám phá dataset.'}</p>
-                  {canEdit && <div className="analysis-prompts">
-                    {analysisPrompts.map(({ label, question, icon: Icon }) => <Button variant="plain" key={label} disabled={!datasetId || busy} onClick={() => fillDraft(question)}>
-                      <Icon size={17} aria-hidden="true" /><span>{label}</span><ArrowUpRight size={15} aria-hidden="true" />
-                    </Button>)}
-                  </div>}
-                </div>
-              ) : (
-                selectedConv.messages.map(msg => (
-                  <div key={msg.id} className={`chat-message ${msg.role}`}>
-                    <div className="message-header">
-                      {msg.role === 'assistant' && <span className="analysis-author"><Sparkles size={14} aria-hidden="true" /> Pythera</span>}
-                      <small>{new Date(msg.created_at).toLocaleTimeString('vi-VN')}</small>
-                    </div>
-                    {msg.role === 'assistant' ? <ChatResult content={msg.content} metadataJson={msg.metadata_json}
-                      datasetId={selectedConv.dataset_id} datasets={datasets} onOpenReport={setReportDatasetId}
-                      verification={canEdit ? { conversationId: selectedConv.id, messageId: msg.id } : undefined}
-                      onSuggestion={canEdit ? action => void submitTurn(action.label, { messageId: msg.id, id: action.id }) : undefined}
-                      pending={busy}
-                      openDashboard={openDashboard} dashboardVersions={dashboardVersions} />
-                      : <div className="message-content">{msg.content.split('\n').map((line, i) => <p key={i}>{line}</p>)}</div>}
+        <div className={`chat-stage${showWelcome ? ' is-welcome' : ''}`}>
+          {showWelcome ? (
+            <div className="chat-welcome">
+              <span className="analysis-welcome-mark" aria-hidden="true"><Sparkles size={27} strokeWidth={1.7} /></span>
+              <h2>{canEdit ? 'Bạn muốn phân tích gì?' : 'Xem dữ liệu trong Chat'}</h2>
+              <p>{canEdit
+                ? datasetId ? 'Hỏi về dataset đang chọn hoặc bắt đầu với một gợi ý.' : 'Thêm một dataset để bắt đầu phân tích.'
+                : 'Chọn một dashboard đã lưu hoặc mở báo cáo khám phá dataset.'}</p>
+            </div>
+          ) : (
+            <div className="chat-messages" ref={messagesList} aria-label="Tin nhắn">
+              {selectedConv?.messages.map(msg => (
+                <div key={msg.id} className={`chat-message ${msg.role}`}>
+                  <div className="message-header">
+                    {msg.role === 'assistant' && <span className="analysis-author"><Sparkles size={14} aria-hidden="true" /> Pythera</span>}
+                    <small>{new Date(msg.created_at).toLocaleTimeString('vi-VN')}</small>
                   </div>
-                ))
-              )}
+                  {msg.role === 'assistant' ? <ChatResult content={msg.content} metadataJson={msg.metadata_json}
+                    datasetId={selectedConv.dataset_id} datasets={datasets} onOpenReport={setReportDatasetId}
+                    verification={canEdit ? { conversationId: selectedConv.id, messageId: msg.id } : undefined}
+                    onSuggestion={canEdit ? action => void submitTurn(action.label, { messageId: msg.id, id: action.id }) : undefined}
+                    pending={busy}
+                    openDashboard={openDashboard} dashboardVersions={dashboardVersions} />
+                    : <div className="message-content">{msg.content.split('\n').map((line, i) => <p key={i}>{line}</p>)}</div>}
+                </div>
+              ))}
               {busy && (
                 <div className="chat-message assistant" role="status">
                   <div className="message-content">
@@ -268,28 +289,35 @@ export function ChatPage({ datasets, charts, dashboards, canEdit, done, initialD
                 </div>
               )}
             </div>
+          )}
 
-            {status && <p className="inline-status analysis-status" role="status">{status}</p>}
-            {canEdit && <form className="chat-input-form" onSubmit={sendMessage}>
-              <Textarea
-                ref={input}
-                value={message}
-                onChange={e => setMessage(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
-                  e.preventDefault()
-                  void submitTurn(message.trim())
-                }}
-                placeholder="Hỏi về dữ liệu…"
-                aria-label="Câu hỏi dữ liệu"
-                rows={1}
-                maxLength={4000}
-                disabled={busy || !datasetId}
-              />
-              <Button type="submit" className="primary-button" aria-label="Gửi câu hỏi" title="Gửi câu hỏi" disabled={!datasetId || !message.trim() || busy}>
-                <ArrowUp size={20} aria-hidden="true" />
-              </Button>
-            </form>}
+          {status && <p className="inline-status analysis-status" role="status">{status}</p>}
+          {canEdit && <form className="chat-input-form" onSubmit={sendMessage}>
+            <Textarea
+              ref={input}
+              value={message}
+              onChange={e => setMessage(e.target.value)}
+              onKeyDown={e => {
+                if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+                e.preventDefault()
+                void submitTurn(message.trim())
+              }}
+              placeholder="Hỏi về dữ liệu…"
+              aria-label="Câu hỏi dữ liệu"
+              rows={1}
+              maxLength={4000}
+              disabled={busy || !datasetId}
+            />
+            <Button type="submit" className="primary-button" aria-label="Gửi câu hỏi" title="Gửi câu hỏi" disabled={!datasetId || !message.trim() || busy}>
+              <ArrowUp size={20} aria-hidden="true" />
+            </Button>
+          </form>}
+          {showWelcome && canEdit && <div className="analysis-prompts" role="group" aria-label="Câu hỏi gợi ý">
+            {analysisPrompts.map(({ label, question, icon: Icon }) => <Button variant="plain" key={label} disabled={!datasetId} onClick={() => fillDraft(question)}>
+              <Icon size={17} aria-hidden="true" /><span>{label}</span><ArrowUpRight size={15} aria-hidden="true" />
+            </Button>)}
+          </div>}
+        </div>
       </section>
 
       {reportDatasetId && <ExplorationReportDialog datasetId={reportDatasetId} onClose={() => setReportDatasetId(null)} />}
@@ -297,42 +325,7 @@ export function ChatPage({ datasets, charts, dashboards, canEdit, done, initialD
         onClose={closeDashboard} onDeleted={() => setDashboardId(null)} leaveGuard={leaveDashboard} done={message => {
           setDashboardVersions(versions => ({ ...versions, [dashboardId]: (versions[dashboardId] ?? 0) + 1 }))
           done(message)
-        }} />}
-
-      {showSidebar && (
-        <aside className="chat-conversations-sidebar" id="chat-history" aria-label="Lịch sử hội thoại">
-          <div className="panel-head">
-            <SectionTitle label="Lịch sử hội thoại" />
-            <Button variant="plain" className="analysis-icon-button" onClick={loadConversations} aria-label="Tải lại lịch sử" title="Tải lại lịch sử">
-              <RefreshCw size={15} aria-hidden="true" />
-            </Button>
-          </div>
-
-        <div className="chat-conversations-list">
-          {conversations.length ? (
-            conversations.map(conv => (
-              <Button variant="plain"
-                key={conv.id}
-                disabled={busy}
-                aria-current={selectedConv?.id === conv.id ? 'true' : undefined}
-                className={`list-row clickable full-row ${selectedConv?.id === conv.id ? 'active' : ''}`}
-                onClick={() => openConversation(conv.id)}
-              >
-                <MessageSquare size={16} strokeWidth={1.7} aria-hidden="true" />
-                <span>
-                  <strong>{conv.title}</strong>
-                  <small>
-                    {conv.dataset_name} · {conv.message_count} tin nhắn
-                  </small>
-                </span>
-              </Button>
-            ))
-          ) : (
-            <Empty title="Chưa có cuộc hội thoại" text="Tạo cuộc hội thoại đầu tiên để bắt đầu." />
-          )}
-        </div>
-        </aside>
-      )}
+        }}/>}
     </div>
   )
 }
